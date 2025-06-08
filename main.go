@@ -4,6 +4,9 @@ import (
 	"flag"
 	"log"
 	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/vishvananda/netlink"
@@ -33,6 +36,17 @@ func main() {
 	if err != nil {
 		log.Fatalf("Error parsing address: %v\n", err)
 	}
+
+	shutdownSignals := make(chan os.Signal, 1)
+	signal.Notify(shutdownSignals, os.Interrupt, syscall.SIGTERM)
+
+	go func() {
+		sig := <-shutdownSignals
+		log.Printf("Received signal: %s. Cleaning up and exiting.", sig)
+		removeIP()
+		os.Exit(0)
+	}()
+	netlink.AddrDel(link, addr) // Ensure IP is removed on startup
 
 	log.Println("Starting go-floating-ip")
 	for {
