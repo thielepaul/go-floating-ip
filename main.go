@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/vishvananda/netlink"
+	"golang.org/x/sys/unix"
 )
 
 var mainHost = flag.String("main", "", "main host (leave empty if this is the main host)")
@@ -134,13 +135,24 @@ func parseIPFlag(ipStr string) (*netlink.Addr, error) {
 	if ipStr == "" {
 		return nil, nil
 	}
-	parsedIP := net.ParseIP(ipStr)
-	if parsedIP != nil {
+	var (
+		parsed *netlink.Addr
+		err    error
+	)
+	if parsedIP := net.ParseIP(ipStr); parsedIP != nil {
 		cidr := "/32"
 		if parsedIP.To4() == nil {
 			cidr = "/128"
 		}
-		return netlink.ParseAddr(ipStr + cidr)
+		parsed, err = netlink.ParseAddr(ipStr + cidr)
+	} else {
+		parsed, err = netlink.ParseAddr(ipStr)
 	}
-	return netlink.ParseAddr(ipStr)
+	if err != nil {
+		return nil, err
+	}
+	if parsed.IP.To4() == nil {
+		parsed.Flags |= unix.IFA_F_NODAD
+	}
+	return parsed, nil
 }
